@@ -1,0 +1,19 @@
+**/.git
+**/.venv
+**/node_modules
+**/__pycache__
+**/*.egg-info
+**/.idea
+**/.DS_Store
+**/.pytest_cache
+.env
+
+# generated output and large raw downloads - not needed in the images
+flood-modeling/results
+flood-modeling/training
+flood-modeling/data/ahr/dgm1_tiles
+flood-modeling/data/ahr/emsr517/zip
+backend/results
+backend/cache
+frontend/dist
+ors-docker

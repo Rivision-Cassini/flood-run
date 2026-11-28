@@ -1,0 +1,23 @@
+# Rendered by the nginx image at start-up (envsubst of ${BACKEND_URL}).
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+
+    location /api/ {
+        proxy_pass ${BACKEND_URL};
+        proxy_set_header Host $host;
+        proxy_read_timeout 300s;
+        client_max_body_size 20m;
+    }
+
+    # openrouteservice for the frontend's routing (vite dev proxies /ors the same way);
+    # no URI after the host, so the path stays /ors/v2/... as ORS expects
+    location /ors/ {
+        proxy_pass ${ORS_URL};
+        proxy_read_timeout 60s;
+    }
+}

@@ -1,0 +1,62 @@
+# Services:
+#   ors       openrouteservice (routing around flooded areas), API on :8080 like the frontend's Vite proxy expects
+#   frontend  production build behind nginx on :3000; /api -> backend, /ors -> ors
+#   backend   profile "cpu" only: Docker on macOS has no Metal GPU, so the fast backend runs natively (`make backend`)
+#
+#   make ors-data     download the OSM extract for routing (once)
+#   make docker-up    ors + frontend in Docker, backend native on the host
+#   make docker-cpu   everything in Docker, backend on the CPU
+services:
+  ors:
+    image: openrouteservice/openrouteservice:v10.1.1
+    ports:
+      - "8080:8082"
+    volumes:
+      - ./ors-docker:/home/ors          # files/ (OSM extract), graphs/, logs/ - not in git
+    environment:
+      REBUILD_GRAPHS: "False"           # graphs are built once from the extract, then reused
+      XMS: 1g
+      XMX: ${ORS_XMX:-3g}               # rule of thumb: pbf size x profiles x 2
+      ors.engine.profile_default.build.source_file: /home/ors/files/${ORS_PBF:-rheinland-pfalz-latest.osm.pbf}
+      ors.engine.profile_default.graph_path: /home/ors/graphs
+      ors.engine.profile_default.elevation: "false"
+      ors.engine.profiles.driving-car.enabled: "true"    # profiles offered by the frontend
+      ors.engine.profiles.foot-walking.enabled: "true"
+      # flood polygons follow whole valleys (Ahr: > 20 km), above the ORS defaults of 20 km / 200 km2
+      ors.endpoints.routing.maximum_avoid_polygon_extent: "100000"      # m, like the 30 km max side of a bbox job x3
+      ors.endpoints.routing.maximum_avoid_polygon_area: "2000000000"    # m2 = 2000 km2
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8082/ors/v2/health || exit 1
+      start_period: 10m                 # first start builds the graphs
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    ports:
+      - "3000:80"
+    environment:
+      BACKEND_URL: ${BACKEND_URL:-http://host.docker.internal:8000}
+      ORS_URL: ${ORS_URL:-http://ors:8082}
+    depends_on:
+      - ors
+    extra_hosts:
+      - "host.docker.internal:host-gateway"   # Linux; Docker Desktop has it built in
+
+  backend:
+    profiles: ["cpu"]
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend-results:/app/backend/results
+      - backend-cache:/app/backend/cache
+
+volumes:
+  backend-results:
+  backend-cache:

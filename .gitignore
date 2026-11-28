@@ -1,0 +1,12 @@
+# local environment
+.venv/
+.env
+node_modules/
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# openrouteservice data (OSM extract, graphs, logs)
+ors-docker/

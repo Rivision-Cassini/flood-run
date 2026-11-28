@@ -1,0 +1,12 @@
+[submodule "frontend"]
+	path = frontend
+	url = https://github.com/Rivision-Cassini/Frontend.git
+[submodule "backend"]
+	path = backend
+	url = https://github.com/Rivision-Cassini/flood-backend.git
+[submodule "flood-modeling"]
+	path = flood-modeling
+	url = https://github.com/Rivision-Cassini/flood-modeling.git
+[submodule "data-acquisition"]
+	path = data-acquisition
+	url = https://github.com/Rivision-Cassini/Data-Aquisition.git

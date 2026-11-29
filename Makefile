@@ -31,7 +31,8 @@ FLOOD_DATA_DIR := $(if $(wildcard data-acquisition/pyproject.toml),data-acquisit
 
 .DEFAULT_GOAL := help
 .PHONY: help init update status setup setup-python setup-frontend dev backend frontend \
-        test test-backend test-model ors-data ors docker-up docker-cpu docker-down clean
+        test test-backend test-model ors-data ors docker-up docker-cpu docker-down \
+        server-up server-update server-logs server-down clean
 
 help:  ## list the targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  make %-16s %s\n", $$1, $$2}'
@@ -108,6 +109,26 @@ docker-cpu:  ## openrouteservice + frontend + CPU backend, all in Docker (portab
 
 docker-down:  ## stop the containers
 	docker compose --profile cpu down
+
+# --- server (behind Nginx Proxy Manager, see README "Hosting on a server") -------------------------
+
+SERVER_COMPOSE := docker compose -f compose.server.yaml
+
+server-up:  ## build and start the server stack (frontend joins NPM's network PROXY_NETWORK)
+	@test -f ors-docker/files/$(ORS_PBF) || { echo "no OSM extract - run 'make ors-data' first"; exit 1; }
+	git submodule update --init --recursive
+	$(SERVER_COMPOSE) up -d --build
+
+server-update:  ## pull flood-run and the pinned parts, rebuild and restart
+	git pull --ff-only
+	git submodule update --init --recursive
+	$(SERVER_COMPOSE) up -d --build
+
+server-logs:  ## follow the logs of the server stack
+	$(SERVER_COMPOSE) logs -f --tail 100
+
+server-down:  ## stop the server stack (data volumes stay)
+	$(SERVER_COMPOSE) down
 
 clean:  ## remove the venv
 	rm -rf $(VENV)

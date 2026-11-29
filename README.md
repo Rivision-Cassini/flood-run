@@ -128,6 +128,56 @@ access**, so a containerised backend computes on the CPU and is much slower. The
 `http://host.docker.internal:8000`) and `/ors` to `ORS_URL` (default: the `ors` container). The backend image
 leaves out generated results and the raw DGM1 tiles. The ORS data (`ors-docker/`) stays outside git.
 
+## Hosting on a server (Nginx Proxy Manager)
+
+`compose.server.yaml` runs the whole demo on a Linux server behind [Nginx Proxy Manager](https://nginxproxymanager.com)
+(NPM), e.g. at `https://rivision.comae.dev`. No ports are published: only the frontend joins NPM's Docker network,
+and its nginx passes `/api` to the backend and `/ors` to openrouteservice inside the stack.
+
+```
+Internet ──https──► NPM ──http──► rivision-frontend:80 ──/api──► backend:8000  (CPU, emulator + simulation)
+                     (TLS)         (nginx + built UI)   ──/ors──► ors:8082      (routing, Rhineland-Palatinate)
+```
+
+A server has no Apple GPU, so the backend computes on the CPU: the emulator (Ahr valley, live sliders) answers in
+about a second, a full simulation takes several minutes. The timeouts are raised accordingly (`SYNC_TIMEOUT_S` 900 s
+in the backend, `API_TIMEOUT` 960 s in the frontend's nginx). Memory: about 4 GB for openrouteservice, 1–2 GB for
+the backend.
+
+**1. DNS:** an `A` record `rivision.comae.dev` → the server's IP (or a wildcard `*.comae.dev`).
+
+**2. Code and data on the server** (the repositories are private: log in first, e.g. `gh auth login`, so the
+submodules can be cloned over HTTPS):
+
+```bash
+git clone --recurse-submodules https://github.com/Rivision-Cassini/flood-run.git
+cd flood-run
+make ors-data                                  # OSM extract for routing (~280 MB, once)
+docker network ls                              # find NPM's network, e.g. npm_default
+echo "PROXY_NETWORK=npm_default" > .env        # put the name from the line above here
+make server-up                                 # builds the images and starts frontend, backend, ors
+```
+
+The first start of openrouteservice builds its routing graphs (about 5 minutes, `make server-logs`); routing works
+after that, the rest right away.
+
+**3. Proxy host in NPM** (Hosts → Proxy Hosts → Add Proxy Host):
+
+| Tab | Setting |
+|---|---|
+| Details | Domain `rivision.comae.dev`, scheme `http`, forward hostname `rivision-frontend`, port `80`, *Block Common Exploits* on |
+| SSL | *Request a new SSL Certificate* (Let's Encrypt), *Force SSL*, *HTTP/2 Support* |
+| Advanced | `proxy_read_timeout 960s;` and `proxy_send_timeout 960s;` (simulations wait for their result) |
+
+The API has no login of its own. For a closed demo add an *Access List* (user and password) to the proxy host.
+
+**Updates:** `make server-update` pulls flood-run and the pinned parts and rebuilds. Only pushed and pinned commits
+reach the server, so push the parts and bump the submodules in flood-run first. `make server-down` stops the stack;
+results and the download cache stay in Docker volumes.
+
+If NPM does not run in Docker, publish the frontend on the host instead (`ports: ["127.0.0.1:3000:80"]` under
+`frontend`) and forward NPM to `127.0.0.1:3000`.
+
 ## Tests
 
 ```bash

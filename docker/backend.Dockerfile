@@ -4,6 +4,11 @@
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
+
+# rasterio's wheel links against libexpat, which the slim image does not ship
+RUN apt-get update && apt-get install -y --no-install-recommends libexpat1 \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 
 COPY flood-modeling/ flood-modeling/
@@ -16,6 +21,9 @@ RUN pip install -e "flood-modeling[fast,emulator]" \
     else pip install -e flood-modeling/handover/flood_data; fi \
  && pip install -e backend
 
+COPY docker/backend-start.sh /usr/local/bin/backend-start
+RUN chmod +x /usr/local/bin/backend-start
+
 WORKDIR /app/backend
 EXPOSE 8000
-CMD ["uvicorn", "flood_backend.app:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["backend-start"]

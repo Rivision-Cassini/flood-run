@@ -1,4 +1,4 @@
-# Rendered by the nginx image at start-up (envsubst of ${BACKEND_URL}).
+# Rendered by the nginx image at start-up (envsubst of ${BACKEND_URL}, ${ORS_URL}, ${API_TIMEOUT}).
 server {
     listen 80;
     root /usr/share/nginx/html;
@@ -7,10 +7,12 @@ server {
         try_files $uri $uri/ =404;
     }
 
+    # A simulation request waits for the result (minutes on a CPU server), so the timeout is long.
     location /api/ {
         proxy_pass ${BACKEND_URL};
         proxy_set_header Host $host;
-        proxy_read_timeout 300s;
+        proxy_read_timeout ${API_TIMEOUT};
+        proxy_send_timeout ${API_TIMEOUT};
         client_max_body_size 20m;
     }
 

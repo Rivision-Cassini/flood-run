@@ -1,0 +1,71 @@
+# Hosting on a server behind Nginx Proxy Manager (NPM), e.g. https://rivision.comae.dev
+#
+#   make server-up        (= docker compose -f compose.server.yaml up -d --build)
+#
+# No ports are published. Only the frontend joins NPM's Docker network; in NPM the proxy host forwards to
+# http://rivision-frontend:80. The frontend's nginx passes /api to the backend and /ors to openrouteservice
+# inside this stack. The backend runs on the CPU (no Apple GPU on a server): the emulator (Ahr) answers in about
+# a second, a full simulation takes minutes - hence the long timeouts.
+#
+# Settings (environment or .env): PROXY_NETWORK (NPM's network, default npm_default), SYNC_TIMEOUT_S (backend
+# waits that long for a simulation, default 900), API_TIMEOUT (frontend nginx, default 960s), ORS_XMX (4g).
+name: rivision
+
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8000
+      ORS_URL: ${ORS_URL:-http://ors:8082}
+      API_TIMEOUT: ${API_TIMEOUT:-960s}
+    depends_on: [backend, ors]
+    networks:
+      default: {}
+      proxy:
+        aliases: [rivision-frontend]   # the name NPM forwards to
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    environment:
+      SYNC_TIMEOUT_S: ${SYNC_TIMEOUT_S:-900}
+    volumes:
+      - backend-results:/app/backend/results
+      - backend-cache:/app/backend/cache     # DGM1 tiles, OSM answers - kept across rebuilds
+
+  ors:
+    image: openrouteservice/openrouteservice:v10.1.1
+    restart: unless-stopped
+    volumes:
+      - ./ors-docker:/home/ors               # OSM extract (make ors-data) and the built graphs
+    environment:
+      REBUILD_GRAPHS: "False"
+      XMS: 1g
+      XMX: ${ORS_XMX:-4g}
+      ors.engine.profile_default.build.source_file: /home/ors/files/${ORS_PBF:-rheinland-pfalz-latest.osm.pbf}
+      ors.engine.profile_default.graph_path: /home/ors/graphs
+      ors.engine.profile_default.elevation: "false"
+      ors.engine.profiles.driving-car.enabled: "true"
+      ors.engine.profiles.foot-walking.enabled: "true"
+      ors.endpoints.routing.maximum_avoid_polygon_extent: "100000"
+      ors.endpoints.routing.maximum_avoid_polygon_area: "2000000000"
+    healthcheck:
+      test: wget --no-verbose --tries=1 --spider http://localhost:8082/ors/v2/health || exit 1
+      start_period: 10m
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-npm_default}
+
+volumes:
+  backend-results:
+  backend-cache:
